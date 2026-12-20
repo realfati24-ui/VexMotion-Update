@@ -3,9 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-android {
-    namespace = "com.vexmotion.renderer"
-}
+android { namespace = "com.vexmotion.renderer" }
 
 dependencies {
     implementation(project(":effects"))

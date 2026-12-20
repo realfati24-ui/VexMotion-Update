@@ -53,7 +53,7 @@ import com.vexmotion.project.ProjectSummary
 import com.vexmotion.project.Resolution
 
 @Composable
-fun DashboardScreen(vm: DashboardViewModel = hiltViewModel()) {
+fun DashboardScreen(onOpen: (String) -> Unit, vm: DashboardViewModel = hiltViewModel()) {
     val projects by vm.projects.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var showNew by remember { mutableStateOf(false) }
@@ -109,6 +109,7 @@ fun DashboardScreen(vm: DashboardViewModel = hiltViewModel()) {
                     items(list, key = { it.id }) { p ->
                         ProjectCard(
                             p,
+                            onOpen = { onOpen(p.id) },
                             onRename = { renaming = p },
                             onDuplicate = { vm.duplicate(p.id) },
                             onExport = {
@@ -143,14 +144,15 @@ fun DashboardScreen(vm: DashboardViewModel = hiltViewModel()) {
 }
 
 @Composable
-private fun ProjectCard(p: ProjectSummary, onRename: () -> Unit, onDuplicate: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit) {
+private fun ProjectCard(p: ProjectSummary, onOpen: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
     val modified = if (now - p.modifiedAt < 60_000) "baru saja"
     else DateUtils.getRelativeTimeSpanString(p.modifiedAt, now, DateUtils.MINUTE_IN_MILLIS).toString()
     Card(
+        onClick = onOpen,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

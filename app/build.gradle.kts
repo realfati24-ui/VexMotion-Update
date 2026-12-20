@@ -12,7 +12,7 @@ android {
         applicationId = "com.vexmotion.app"
         targetSdk = 35
         versionCode = 1
-        versionName = "0.2.0"
+        versionName = "0.5.0"
     }
     buildFeatures { compose = true }
     buildTypes {
@@ -43,5 +43,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.hilt.android)
     implementation(libs.hilt.navigation.compose)
+    implementation(libs.androidx.navigation.compose)
     ksp(libs.hilt.compiler)
 }

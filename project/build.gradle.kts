@@ -11,6 +11,7 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
     implementation(project(":core"))
+    api(project(":animation"))
     implementation(libs.serialization.json)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

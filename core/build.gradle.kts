@@ -8,6 +8,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core"))
     api(libs.coroutines.android)
     testImplementation(libs.junit)
 }

@@ -1,5 +1,6 @@
 package com.vexmotion.project
 
+import com.vexmotion.animation.Transform
 import com.vexmotion.core.FrameRate
 import kotlinx.serialization.Serializable
 import java.util.Locale
@@ -9,6 +10,46 @@ enum class Resolution(val label: String, val width: Int, val height: Int) {
     FHD("1080p", 1920, 1080),
     QHD("1440p", 2560, 1440),
     UHD("4K", 3840, 2160),
+}
+
+/** Media yang diimpor ke proyek. File disalin ke folder proyek: {id}.media/{fileName}. */
+@Serializable
+data class MediaRef(
+    val id: String,
+    val name: String,
+    val kind: String, // "video" | "image"
+    val fileName: String,
+    val durationUs: Long = 0,
+    val width: Int,
+    val height: Int,
+    val fpsNum: Int = 30,
+    val fpsDen: Int = 1,
+    val sizeBytes: Long = 0,
+    val hasAudio: Boolean = false,
+) {
+    companion object {
+        const val VIDEO = "video"
+        const val IMAGE = "image"
+        private val NAME_OK = Regex("^[A-Za-z0-9._-]{1,100}$")
+        fun isSafeFileName(n: String) = NAME_OK.matches(n) && !n.startsWith(".")
+    }
+}
+
+/**
+ * Satu layer di timeline: potongan media [inUs, inUs+durationUs) yang ditempatkan di [startUs] pada timeline.
+ * Urutan di ProjectDoc.layers: indeks 0 = paling belakang, terakhir = paling depan.
+ */
+@Serializable
+data class LayerDoc(
+    val id: String,
+    val mediaId: String,
+    val name: String,
+    val startUs: Long,
+    val inUs: Long = 0,
+    val durationUs: Long,
+    val transform: Transform = Transform(),
+) {
+    val endUs: Long get() = startUs + durationUs
 }
 
 /** Isi berkas .vex. Field baru di versi berikutnya harus punya nilai default agar berkas lama tetap terbaca. */
@@ -24,10 +65,12 @@ data class ProjectDoc(
     val fpsDen: Int = 1,
     val createdAt: Long,
     val modifiedAt: Long,
+    val media: List<MediaRef> = emptyList(),
+    val layers: List<LayerDoc> = emptyList(),
 ) {
     companion object {
         const val FORMAT = "vexmotion"
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 4
     }
 }
 

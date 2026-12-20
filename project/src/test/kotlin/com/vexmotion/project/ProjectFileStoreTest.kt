@@ -40,3 +40,23 @@ class ProjectFileStoreTest {
         assertTrue(runCatching { store.read("../rahasia") }.exceptionOrNull() is IllegalArgumentException)
     }
 }
+
+class ProjectFileStoreMediaTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    @Test fun deleteAlsoRemovesMediaFolder() {
+        val store = ProjectFileStore(tmp.newFolder("p"))
+        store.write(testDoc())
+        val m = store.mediaDir("id-1").apply { mkdirs() }
+        java.io.File(m, "a.mp4").writeText("x")
+        store.delete("id-1")
+        assertFalse(m.exists())
+    }
+
+    @Test fun mediaFolderIsNotListedAsProject() {
+        val store = ProjectFileStore(tmp.newFolder("p"))
+        store.write(testDoc())
+        store.mediaDir("id-1").mkdirs()
+        assertEquals(listOf("id-1"), store.listIds())
+    }
+}

@@ -3,12 +3,12 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-android {
-    namespace = "com.vexmotion.timeline"
-}
+android { namespace = "com.vexmotion.timeline" }
 
 dependencies {
     implementation(project(":animation"))
     implementation(project(":project"))
     implementation(project(":core"))
+
+    testImplementation(libs.junit)
 }

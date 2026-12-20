@@ -30,6 +30,18 @@ object VexCodec {
             throw InvalidVexFile("Proyek ini dibuat dengan VEXMOTION versi lebih baru. Perbarui aplikasi untuk membukanya.")
         if (doc.width !in 16..8192 || doc.height !in 16..8192 || doc.fpsNum !in 1..240000 || doc.fpsDen !in 1..10000 || !isSafeId(doc.id))
             throw InvalidVexFile("Pengaturan proyek di berkas ini tidak valid.")
+        val mediaOk = doc.media.all { m ->
+            VexCodec.isSafeId(m.id) && MediaRef.isSafeFileName(m.fileName) &&
+                (m.kind == MediaRef.VIDEO || m.kind == MediaRef.IMAGE) &&
+                m.width > 0 && m.height > 0 && m.fpsNum in 1..240000 && m.fpsDen in 1..10000
+        }
+        if (!mediaOk) throw InvalidVexFile("Daftar media di berkas ini tidak valid.")
+        val mediaIds = doc.media.map { it.id }.toSet()
+        val layersOk = doc.layers.all { l ->
+            VexCodec.isSafeId(l.id) && l.mediaId in mediaIds &&
+                l.startUs >= 0 && l.inUs >= 0 && l.durationUs > 0 && l.transform.isValid()
+        }
+        if (!layersOk) throw InvalidVexFile("Daftar layer di berkas ini tidak valid.")
         return doc
     }
 }
