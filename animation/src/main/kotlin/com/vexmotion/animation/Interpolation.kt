@@ -36,6 +36,12 @@ object CubicBezier {
         return bez(u, y1.toDouble(), y2.toDouble()).toFloat()
     }
 
+    /** Titik (x, y) pada kurva untuk parameter [u] di 0..1. Dipakai untuk menggambar kurva di editor. */
+    fun point(u: Float, x1: Float, y1: Float, x2: Float, y2: Float): Pair<Float, Float> {
+        val d = u.toDouble()
+        return bez(d, x1.toDouble(), x2.toDouble()).toFloat() to bez(d, y1.toDouble(), y2.toDouble()).toFloat()
+    }
+
     private fun bez(u: Double, a: Double, b: Double): Double {
         val v = 1 - u
         return 3 * v * v * u * a + 3 * v * u * u * b + u * u * u

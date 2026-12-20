@@ -59,6 +59,6 @@ object VexArchive {
             }
         }
         val keptIds = kept.map { it.id }.toSet()
-        return doc.copy(media = kept, layers = doc.layers.filter { it.mediaId in keptIds })
+        return doc.copy(media = kept, layers = doc.layers.filter { it.isGenerated || it.mediaId in keptIds }) // layer bentuk dan teks tidak butuh media
     }
 }

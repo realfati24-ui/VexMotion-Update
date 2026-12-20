@@ -8,5 +8,5 @@ dependencyResolutionManagement {
 rootProject.name = "vexmotion"
 include(
     ":app", ":core", ":project", ":media", ":animation", ":audio",
-    ":effects", ":renderer", ":timeline", ":export", ":editor", ":ui-components"
+    ":effects", ":renderer", ":timeline", ":export", ":editor", ":ui-components", ":vector", ":text"
 )

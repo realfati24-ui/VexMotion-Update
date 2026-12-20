@@ -17,6 +17,8 @@ dependencies {
     implementation(project(":renderer"))
     implementation(project(":effects"))
     implementation(project(":animation"))
+    implementation(project(":vector"))
+    implementation(project(":text"))
     implementation(project(":media"))
     implementation(project(":audio"))
     implementation(project(":ui-components"))

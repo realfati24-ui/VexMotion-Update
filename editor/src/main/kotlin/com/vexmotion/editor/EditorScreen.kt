@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +46,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,9 +69,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vexmotion.core.FrameRate
 import com.vexmotion.core.TimeUs
 import com.vexmotion.core.formatTimecode
+import com.vexmotion.animation.Prop
 import com.vexmotion.project.MediaRef
 import com.vexmotion.renderer.CompLayer
 import com.vexmotion.renderer.CompositionPlayer
+import com.vexmotion.timeline.MaskOps
+import com.vexmotion.timeline.ShapeOps
 import com.vexmotion.timeline.TimelineOps
 
 @Composable
@@ -85,6 +91,11 @@ fun EditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel()) {
     var snapOn by remember { mutableStateOf(true) }
     var dpPerSec by remember { mutableFloatStateOf(60f) }
     var linkScale by remember { mutableStateOf(true) }
+    var graphProp by remember { mutableStateOf(Prop.POS_X) }
+    var penMode by remember { mutableStateOf(PenMode.OFF) }
+    var penSel by remember { mutableIntStateOf(-1) }
+    var penOnMask by remember { mutableStateOf(false) } // pen tool menyunting path mask (true) atau path bentuk (false)
+    var maskSel by remember { mutableIntStateOf(0) }
 
     DisposableEffect(player) {
         player.listener = object : CompositionPlayer.Listener {
@@ -111,15 +122,33 @@ fun EditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel()) {
     LaunchedEffect(ui.committedLayers, ui.media) {
         val byId = ui.media.associateBy { it.id }
         player.setComposition(ui.committedLayers.mapNotNull { l ->
-            byId[l.mediaId]?.let { m ->
-                CompLayer(l.id, vm.mediaFile(m), m.kind == MediaRef.VIDEO, l.startUs, l.inUs, l.durationUs,
-                    m.width, m.height, FrameRate(m.fpsNum, m.fpsDen), l.transform)
+            val sh = l.shape
+            val tx = l.text
+            if (tx != null) {
+                // layer teks: tanpa file; ukuran ditentukan hasil tata letak teksnya
+                CompLayer(l.id, null, false, l.startUs, 0, l.durationUs, 1, 1, fps, l.transform, text = tx, masks = l.masks)
+            } else if (sh != null) {
+                // layer bentuk: tanpa file; ukuran ditentukan bentuknya sendiri
+                CompLayer(l.id, null, false, l.startUs, 0, l.durationUs, 1, 1, fps, l.transform, sh, masks = l.masks)
+            } else {
+                byId[l.mediaId]?.let { m ->
+                    CompLayer(l.id, vm.mediaFile(m), m.kind == MediaRef.VIDEO, l.startUs, l.inUs, l.durationUs,
+                        m.width, m.height, FrameRate(m.fpsNum, m.fpsDen), l.transform, masks = l.masks)
+                }
             }
         })
     }
 
     // transform hidup (saat drag/slider) langsung ke preview tanpa menghentikan pemutaran atau membuka ulang decoder
-    LaunchedEffect(ui.layers) { player.updateTransforms(ui.layers.associate { it.id to it.transform }) }
+    LaunchedEffect(ui.layers) {
+        player.updateTransforms(ui.layers.associate { it.id to it.transform })
+        // path/warna bentuk yang sedang disunting (pen tool, slider) langsung tampil tanpa menunggu gestur selesai
+        player.updateShapes(ui.layers.mapNotNull { l -> l.shape?.let { l.id to it } }.toMap())
+        // isi dan gaya teks yang sedang diketik atau digeser langsung tampil
+        player.updateTexts(ui.layers.mapNotNull { l -> l.text?.let { l.id to it } }.toMap())
+        // mask yang sedang digambar atau diatur (pen tool, slider) langsung tampil
+        player.updateMasks(ui.layers.associate { it.id to it.masks })
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) vm.import(uris)
@@ -131,12 +160,22 @@ fun EditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel()) {
     val snappedT = fps.snap(TimeUs(positionUs)).us
     val selLayer = ui.layers.firstOrNull { it.id == ui.selectedLayerId }
     val selMedia = selLayer?.let { l -> ui.media.firstOrNull { it.id == l.mediaId } }
+    val selMasks = selLayer?.masks.orEmpty()
+    val maskIdx = if (selMasks.isEmpty()) -1 else maskSel.coerceIn(0, selMasks.lastIndex)
+    val selMask = selMasks.getOrNull(maskIdx)
+    // pen tool bentuk hanya untuk layer bentuk, pen tool mask untuk layer mana pun; berganti layer membatalkan pilihan titik
+    LaunchedEffect(ui.selectedLayerId) {
+        penSel = -1
+        maskSel = 0
+        if (penOnMask || selLayer?.isShape != true) { penMode = PenMode.OFF; penOnMask = false }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
+        // imePadding: papan ketik tidak menutupi kolom teks yang sedang diketik (consumeWindowInsets mencegah bilah sistem dihitung dua kali)
+        Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize().verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali") }
                 Text(ui.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -149,14 +188,36 @@ fun EditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel()) {
             // ---- preview ----
             Box(Modifier.fillMaxWidth().aspectRatio(ui.canvasW.toFloat() / ui.canvasH).background(Color.Black)) {
                 AndroidView(factory = { player.view }, modifier = Modifier.fillMaxSize())
-                PreviewOverlay(
-                    layer = selLayer, media = selMedia, timeUs = positionUs, snapTimeUs = snappedT, tolUs = vm.tolerance(),
-                    canvasW = ui.canvasW, canvasH = ui.canvasH,
-                    onDragStart = vm::dragStart, onDragMove = vm::dragMove, onDragEnd = vm::dragEnd,
-                )
+                val shapeForPen = selLayer?.shape
+                if (penMode != PenMode.OFF && penOnMask && selLayer != null && selMask != null) {
+                    val lid = selLayer.id
+                    val mid = selMask.id
+                    PenOverlay(
+                        layer = selLayer, path = selMask.path,
+                        editPath = { ls, f -> MaskOps.editPath(ls, lid, mid, f) }, closeOp = { ls -> MaskOps.closePath(ls, lid, mid) },
+                        mode = penMode, selected = penSel, snapTimeUs = snappedT, canvasW = ui.canvasW,
+                        onSelect = { penSel = it }, onMode = { penMode = it },
+                        onEditStart = vm::dragStart, onEdit = vm::dragMove, onEditEnd = vm::dragEnd, onApply = vm::applyEdit,
+                    )
+                } else if (penMode != PenMode.OFF && !penOnMask && selLayer != null && shapeForPen != null) {
+                    val lid = selLayer.id
+                    PenOverlay(
+                        layer = selLayer, path = shapeForPen.path,
+                        editPath = { ls, f -> ShapeOps.editPath(ls, lid, f) }, closeOp = { ls -> ShapeOps.closePath(ls, lid) },
+                        mode = penMode, selected = penSel, snapTimeUs = snappedT, canvasW = ui.canvasW,
+                        onSelect = { penSel = it }, onMode = { penMode = it },
+                        onEditStart = vm::dragStart, onEdit = vm::dragMove, onEditEnd = vm::dragEnd, onApply = vm::applyEdit,
+                    )
+                } else {
+                    PreviewOverlay(
+                        layer = selLayer, media = selMedia, timeUs = positionUs, snapTimeUs = snappedT, tolUs = vm.tolerance(),
+                        canvasW = ui.canvasW, canvasH = ui.canvasH, maskSel = maskIdx,
+                        onDragStart = vm::dragStart, onDragMove = vm::dragMove, onDragEnd = vm::dragEnd,
+                    )
+                }
                 if (!ui.loading && !hasLayers) {
                     Text(
-                        if (ui.media.isEmpty()) "Impor video atau gambar, lalu tambahkan ke timeline" else "Ketuk media di bawah untuk menambah layer",
+                        if (ui.media.isEmpty()) "Impor video atau gambar, atau tambahkan bentuk vektor dan teks" else "Ketuk media di bawah untuk menambah layer",
                         Modifier.align(Alignment.Center).padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -201,6 +262,47 @@ fun EditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel()) {
                 TextButton(onClick = { dpPerSec = (dpPerSec * 1.5f).coerceAtMost(600f) }) { Text("Zoom +") }
             }
 
+            // ---- bentuk vektor & pen tool ----
+            ShapePanel(
+                layer = selLayer, penMode = if (penOnMask) PenMode.OFF else penMode,
+                onPenMode = { penOnMask = false; penMode = it }, selectedNode = if (penOnMask) -1 else penSel,
+                onAddShape = { kind ->
+                    vm.addShape(kind, positionUs)
+                    penSel = -1
+                    penOnMask = false
+                    penMode = if (kind == com.vexmotion.vector.ShapeDoc.KIND_PATH) PenMode.DRAW else PenMode.OFF
+                },
+                onEditStart = vm::dragStart, onEdit = vm::dragMove, onEditEnd = vm::dragEnd, onApply = vm::applyEdit,
+            )
+
+            // ---- teks ----
+            TextPanel(
+                layer = selLayer?.takeIf { it.isText }, canvasW = ui.canvasW,
+                onAddText = { vm.addText(positionUs) },
+                onEditStart = vm::dragStart, onEdit = vm::dragMove, onEditEnd = vm::dragEnd, onApply = vm::applyEdit,
+            )
+
+            // ---- mask ----
+            MaskPanel(
+                layer = selLayer, selectedIndex = maskIdx,
+                onSelect = { maskSel = it; penSel = -1 },
+                penMode = if (penOnMask) penMode else PenMode.OFF,
+                onPenMode = { penOnMask = true; penMode = it },
+                selectedNode = if (penOnMask) penSel else -1,
+                onAddMask = { kind ->
+                    val canAdd = selLayer?.let { MaskOps.canAdd(it) } == true
+                    val newIndex = selLayer?.masks?.size ?: 0
+                    vm.addMask(kind)
+                    if (canAdd) {
+                        maskSel = newIndex
+                        penSel = -1
+                        if (kind == com.vexmotion.vector.ShapeDoc.KIND_PATH) { penOnMask = true; penMode = PenMode.DRAW }
+                        else if (penOnMask) { penOnMask = false; penMode = PenMode.OFF }
+                    }
+                },
+                onEditStart = vm::dragStart, onEdit = vm::dragMove, onEditEnd = vm::dragEnd, onApply = vm::applyEdit,
+            )
+
             // ---- timeline ----
             TimelineView(
                 layers = ui.layers,
@@ -230,6 +332,17 @@ fun EditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel()) {
                 onReset = vm::resetProp,
                 onSetValue = { p, v -> vm.setPropValue(p, snappedT, v, linkScale) },
                 onJump = { us -> positionUs = us; player.seek(us) },
+            )
+
+            // ---- grafik animasi (nilai terhadap waktu + kurva Bezier) ----
+            GraphEditor(
+                layer = selLayer, timeUs = snappedT, tolUs = vm.tolerance(), minGapUs = frameUs,
+                prop = graphProp, onProp = { graphProp = it },
+                snap = { us -> fps.snap(TimeUs(us)).us },
+                onSeek = { us -> positionUs = us; player.seek(us) },
+                onEditStart = vm::dragStart, onEdit = vm::dragMove, onEditEnd = vm::dragEnd,
+                onSetInterp = { p, i -> vm.setInterp(p, snappedT, i) },
+                onSetBezier = { p, a, b, c, d -> vm.setBezier(p, snappedT, a, b, c, d) },
             )
 
             // ---- bin media ----

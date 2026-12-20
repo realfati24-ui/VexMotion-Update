@@ -41,6 +41,16 @@ class VexArchiveTest {
         assertTrue(out.media.isEmpty())
     }
 
+    @Test fun textAndShapeLayersSurviveExtractWithoutMedia() {
+        val text = LayerDoc("t-1", name = "Halo", startUs = 0, durationUs = 1_000_000, text = com.vexmotion.text.TextDoc(text = "Halo"))
+        val orphan = LayerDoc("l-1", "m-1", "Klip", 0, 0, 1_000_000)
+        val doc = testDoc().copy(media = listOf(ref()), layers = listOf(orphan, text))
+        val z = tmp.newFile("x.vex")
+        z.outputStream().use { VexArchive.write(doc, tmp.newFolder("kosong"), it) } // berkas media tidak ada di arsip
+        val out = VexArchive.extractMedia(z, VexArchive.readDoc(z), tmp.newFolder("dst"))
+        assertEquals(listOf("t-1"), out.layers.map { it.id }) // layer media yatim dibuang, layer teks tetap
+    }
+
     @Test fun legacyJsonIsNotZip() {
         val f = tmp.newFile("lama.vex")
         f.writeText(VexCodec.encode(testDoc()))

@@ -2,6 +2,9 @@ package com.vexmotion.project
 
 import com.vexmotion.animation.Transform
 import com.vexmotion.core.FrameRate
+import com.vexmotion.text.TextDoc
+import com.vexmotion.vector.MaskDoc
+import com.vexmotion.vector.ShapeDoc
 import kotlinx.serialization.Serializable
 import java.util.Locale
 
@@ -36,20 +39,31 @@ data class MediaRef(
 }
 
 /**
- * Satu layer di timeline: potongan media [inUs, inUs+durationUs) yang ditempatkan di [startUs] pada timeline.
+ * Satu layer di timeline. Layer media: potongan media [inUs, inUs+durationUs) yang ditempatkan di [startUs].
+ * Layer bentuk (Tahap 8): [shape] terisi dan [mediaId] kosong; tidak punya media sumber, jadi [inUs] selalu 0 dan durasinya bebas.
+ * Layer teks (Tahap 9): [text] terisi, aturan yang sama dengan layer bentuk. [shape] dan [text] tidak boleh terisi bersamaan.
+ * Mask (Tahap 10): [masks] berlaku untuk semua jenis layer (media, bentuk, teks), digabung berurutan dari atas ke bawah daftar.
  * Urutan di ProjectDoc.layers: indeks 0 = paling belakang, terakhir = paling depan.
  */
 @Serializable
 data class LayerDoc(
     val id: String,
-    val mediaId: String,
+    val mediaId: String = "",
     val name: String,
     val startUs: Long,
     val inUs: Long = 0,
     val durationUs: Long,
     val transform: Transform = Transform(),
+    val shape: ShapeDoc? = null,
+    val text: TextDoc? = null,
+    val masks: List<MaskDoc> = emptyList(),
 ) {
     val endUs: Long get() = startUs + durationUs
+    val isShape: Boolean get() = shape != null
+    val isText: Boolean get() = text != null
+
+    /** Layer yang tidak punya media sumber (bentuk atau teks): [mediaId] kosong, [inUs] 0, durasi bebas. */
+    val isGenerated: Boolean get() = shape != null || text != null
 }
 
 /** Isi berkas .vex. Field baru di versi berikutnya harus punya nilai default agar berkas lama tetap terbaca. */
@@ -70,7 +84,7 @@ data class ProjectDoc(
 ) {
     companion object {
         const val FORMAT = "vexmotion"
-        const val CURRENT_VERSION = 4
+        const val CURRENT_VERSION = 7
     }
 }
 

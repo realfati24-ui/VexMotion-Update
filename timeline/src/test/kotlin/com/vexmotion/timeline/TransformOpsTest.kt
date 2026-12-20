@@ -63,3 +63,25 @@ class TransformOpsTest {
         assertEquals(r[0].transform.at(3_000_000).posX, r[1].transform.at(3_000_000).posX, 0f)
     }
 }
+
+class GraphOpsTest {
+    private val tol = 16_000L
+    private fun layer(t: Transform) = LayerDoc("a", "m", "L", 0, 0, 4_000_000, t)
+    private val anim = Transform(posX = AnimatedFloat(0f, listOf(Keyframe(0, 0f, Interp.LINEAR), Keyframe(2_000_000, 100f))))
+
+    @Test fun setBezierUpdatesOnlyThatKey() {
+        val r = TransformOps.setBezier(listOf(layer(anim)), "a", Prop.POS_X, 0, tol, 0.3f, 1.4f, 0.7f, 1f).single().transform.posX
+        assertEquals(Interp.BEZIER, r.keys[0].interp); assertEquals(1.4f, r.keys[0].by1, 0f)
+        assertEquals(Interp.EASE_IN_OUT, r.keys[1].interp)
+    }
+
+    @Test fun moveKeyChangesTimeAndValue() {
+        val r = TransformOps.moveKey(listOf(layer(anim)), "a", Prop.POS_X, 1, 1_500_000, 40f, 100_000).single().transform.posX
+        assertEquals(1_500_000L, r.keys[1].timeUs); assertEquals(40f, r.keys[1].value, 0f)
+    }
+
+    @Test fun movedKeyAffectsEvaluation() {
+        val r = TransformOps.moveKey(listOf(layer(anim)), "a", Prop.POS_X, 1, 1_000_000, 100f, 100_000).single().transform
+        assertEquals(50f, r.at(500_000).posX, 1e-3f) // linear 0..100 dalam 1 detik
+    }
+}

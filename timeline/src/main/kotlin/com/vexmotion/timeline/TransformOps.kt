@@ -25,6 +25,14 @@ object TransformOps {
     fun setInterp(layers: List<LayerDoc>, id: String, prop: Prop, timeUs: Long, tolUs: Long, interp: Interp): List<LayerDoc> =
         update(layers, id) { l -> l.copy(transform = l.transform.with(prop, l.transform[prop].withInterpAt(timeUs, tolUs, interp))) }
 
+    /** Mengatur kurva Bezier kustom untuk segmen yang diawali keyframe di [timeUs]. */
+    fun setBezier(layers: List<LayerDoc>, id: String, prop: Prop, timeUs: Long, tolUs: Long, x1: Float, y1: Float, x2: Float, y2: Float): List<LayerDoc> =
+        update(layers, id) { l -> l.copy(transform = l.transform.with(prop, l.transform[prop].withBezierAt(timeUs, tolUs, x1, y1, x2, y2))) }
+
+    /** Memindahkan keyframe ke-[index] pada grafik (waktu dan nilai). */
+    fun moveKey(layers: List<LayerDoc>, id: String, prop: Prop, index: Int, newTimeUs: Long, newValue: Float, minGapUs: Long): List<LayerDoc> =
+        update(layers, id) { l -> l.copy(transform = l.transform.with(prop, l.transform[prop].withKeyMoved(index, newTimeUs, newValue, minGapUs))) }
+
     /** Mengembalikan properti ke nilai bawaan dan menghapus semua keyframe-nya. */
     fun reset(layers: List<LayerDoc>, id: String, prop: Prop): List<LayerDoc> =
         update(layers, id) { l -> l.copy(transform = l.transform.with(prop, com.vexmotion.animation.AnimatedFloat(prop.default))) }

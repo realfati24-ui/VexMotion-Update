@@ -7,6 +7,8 @@ android { namespace = "com.vexmotion.timeline" }
 
 dependencies {
     implementation(project(":animation"))
+    implementation(project(":vector"))
+    implementation(project(":text"))
     implementation(project(":project"))
     implementation(project(":core"))
 

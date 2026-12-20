@@ -2,6 +2,8 @@ package com.vexmotion.timeline
 
 import com.vexmotion.project.LayerDoc
 import com.vexmotion.project.MediaRef
+import com.vexmotion.text.TextDoc
+import com.vexmotion.vector.ShapeDoc
 
 /**
  * Operasi murni atas daftar layer (indeks 0 = belakang). Tidak ada state: mudah diuji dan dipakai untuk undo/redo.
@@ -17,6 +19,14 @@ object TimelineOps {
         val dur = if (media.kind == MediaRef.VIDEO) media.durationUs.coerceAtLeast(MIN_DURATION_US) else DEFAULT_IMAGE_US
         return layers + LayerDoc(newId, media.id, media.name, atUs.coerceAtLeast(0), 0, dur)
     }
+
+    /** Menambah layer bentuk (tanpa media sumber). Durasinya bebas, seperti gambar. */
+    fun addShape(layers: List<LayerDoc>, newId: String, name: String, shape: ShapeDoc, atUs: Long, durationUs: Long = DEFAULT_IMAGE_US): List<LayerDoc> =
+        layers + LayerDoc(id = newId, name = name, startUs = atUs.coerceAtLeast(0), inUs = 0, durationUs = durationUs.coerceAtLeast(MIN_DURATION_US), shape = shape)
+
+    /** Menambah layer teks (tanpa media sumber). Durasinya bebas, seperti gambar; namanya diambil dari isi teks. */
+    fun addText(layers: List<LayerDoc>, newId: String, text: TextDoc, atUs: Long, durationUs: Long = DEFAULT_IMAGE_US): List<LayerDoc> =
+        layers + LayerDoc(id = newId, name = text.autoName(), startUs = atUs.coerceAtLeast(0), inUs = 0, durationUs = durationUs.coerceAtLeast(MIN_DURATION_US), text = text)
 
     fun move(layers: List<LayerDoc>, id: String, newStartUs: Long): List<LayerDoc> =
         update(layers, id) {

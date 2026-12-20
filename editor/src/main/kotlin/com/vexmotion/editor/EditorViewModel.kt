@@ -18,8 +18,13 @@ import com.vexmotion.project.MediaRef
 import com.vexmotion.project.ProjectDoc
 import com.vexmotion.project.ProjectRepository
 import com.vexmotion.timeline.History
+import com.vexmotion.timeline.MaskOps
+import com.vexmotion.vector.MaskDoc
+import com.vexmotion.timeline.ShapeOps
+import com.vexmotion.vector.ShapeFactory
 import com.vexmotion.timeline.TimelineOps
 import com.vexmotion.timeline.TransformOps
+import com.vexmotion.text.TextDoc
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -132,6 +137,41 @@ class EditorViewModel @Inject constructor(
         select(id)
     }
 
+    /** Menambah layer bentuk di playhead. Ukuran awal 40% sisi terpendek kanvas, berpusat di tengah. */
+    fun addShape(kind: String, atUs: Long) {
+        val s = _state.value
+        val id = UUID.randomUUID().toString()
+        val shape = ShapeFactory.create(kind, minOf(s.canvasW, s.canvasH) * 0.4f)
+        commit(TimelineOps.addShape(layers(), id, ShapeOps.defaultName(kind), shape, atUs))
+        select(id)
+    }
+
+    /** Menambah layer teks di playhead. Ukuran huruf awal 10% sisi terpendek kanvas, putih, berpusat di tengah. */
+    fun addText(atUs: Long) {
+        val s = _state.value
+        val id = UUID.randomUUID().toString()
+        val doc = TextDoc(sizePx = (minOf(s.canvasW, s.canvasH) * 0.1f).coerceIn(24f, 400f))
+        commit(TimelineOps.addText(layers(), id, doc, atUs))
+        select(id)
+    }
+
+    /**
+     * Menambah mask ke layer terpilih. [kind]: persegi, elips, atau path kosong (digambar dengan pen tool). Mask baru berpusat
+     * di bingkai layer dan berukuran 60% bingkai.
+     */
+    fun addMask(kind: String) {
+        val id = selectedId() ?: return report("Pilih layer dulu.")
+        val l = layers().firstOrNull { it.id == id } ?: return
+        if (!MaskOps.canAdd(l)) return report("Satu layer maksimal ${MaskDoc.MAX_MASKS} mask.")
+        val s = _state.value
+        val frame = localFrame(l, s.media.firstOrNull { it.id == l.mediaId }, s.canvasW, s.canvasH)
+            ?: floatArrayOf(0f, 0f, s.canvasW * 0.25f, s.canvasH * 0.25f)
+        commit(MaskOps.add(layers(), id, MaskOps.create(UUID.randomUUID().toString(), kind, frame, l.masks.size)))
+    }
+
+    /** Menerapkan satu operasi sekali jadi (satu entri riwayat), mis. ketukan pen tool atau pilihan warna. */
+    fun applyEdit(op: (List<LayerDoc>) -> List<LayerDoc>) = commit(op(layers()))
+
     fun splitSelected(atUs: Long) {
         val id = selectedId() ?: return report("Pilih layer dulu.")
         val r = TimelineOps.split(layers(), id, atUs, UUID.randomUUID().toString())
@@ -229,6 +269,18 @@ class EditorViewModel @Inject constructor(
         val order = listOf(Interp.HOLD, Interp.LINEAR, Interp.EASE_IN, Interp.EASE_OUT, Interp.EASE_IN_OUT)
         val next = order[(order.indexOf(key.interp) + 1) % order.size]
         commit(TransformOps.setInterp(layers(), id, prop, timeUs, tolerance(), next))
+    }
+
+    /** Menetapkan jenis interpolasi (Hold/Linear) untuk keyframe di [timeUs]. */
+    fun setInterp(prop: Prop, timeUs: Long, interp: Interp) {
+        val id = selectedId() ?: return
+        commit(TransformOps.setInterp(layers(), id, prop, timeUs, tolerance(), interp))
+    }
+
+    /** Menetapkan kurva Bezier kustom (dari preset) untuk keyframe di [timeUs]. */
+    fun setBezier(prop: Prop, timeUs: Long, x1: Float, y1: Float, x2: Float, y2: Float) {
+        val id = selectedId() ?: return
+        commit(TransformOps.setBezier(layers(), id, prop, timeUs, tolerance(), x1, y1, x2, y2))
     }
 
     fun resetProp(prop: Prop) {

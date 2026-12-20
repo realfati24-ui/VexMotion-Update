@@ -14,6 +14,7 @@ internal class LayerRunner(
     private val gate: FrameGate,
     private val onError: (String) -> Unit,
 ) {
+    private val file = requireNotNull(layer.file) { "LayerRunner hanya untuk layer video" }
     private val thread = HandlerThread("vex-l-" + layer.id.take(6)).also { it.start() }
     private val h = Handler(thread.looper)
     private var decoder: VideoDecoder? = null
@@ -30,10 +31,10 @@ internal class LayerRunner(
         h.post {
             if (closed) return@post
             try {
-                decoder = VideoDecoder(layer.file.path, surface, gate)
+                decoder = VideoDecoder(file.path, surface, gate)
                 seekNow(seekTarget)
             } catch (e: Exception) {
-                onError("Video \"${layer.file.name}\" tidak bisa diputar di perangkat ini (${e.message}).")
+                onError("Video \"${file.name}\" tidak bisa diputar di perangkat ini (${e.message}).")
             }
         }
     }
@@ -79,7 +80,7 @@ internal class LayerRunner(
         try {
             d.seek(t, frameUs / 2)
         } catch (e: Exception) {
-            onError("Gagal melompat di video \"${layer.file.name}\": ${e.message}")
+            onError("Gagal melompat di video \"${file.name}\": ${e.message}")
         }
     }
 
@@ -91,7 +92,7 @@ internal class LayerRunner(
                 d.next { pace(it) }
             } catch (e: Exception) {
                 playing = false
-                onError("Pemutaran video \"${layer.file.name}\" gagal: ${e.message}")
+                onError("Pemutaran video \"${file.name}\" gagal: ${e.message}")
                 return
             }
             if (pts < 0 || pts >= endSrc) { playing = false; return }

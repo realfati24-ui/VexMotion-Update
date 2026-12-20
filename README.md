@@ -1,10 +1,9 @@
 # VEXMOTION
-Editor motion graphics Android (Kotlin, Jetpack Compose, OpenGL ES).
+Editor motion graphics Android (Kotlin, Jetpack Compose, OpenGL ES, MediaCodec). Status: beta (0.10), belum ada ekspor video. Lihat CHANGELOG.md.
 
-## Build
-1. Android Studio (Ladybug atau lebih baru) dengan JDK 17.
-2. File > Open > pilih folder ini, tunggu Gradle sync.
-3. Jalankan konfigurasi `app` di perangkat/emulator (API 26+).
-4. Uji unit: `./gradlew testDebugUnitTest` (core, animation, project, timeline)
+## Build cepat
+1. Android Studio (Ladybug atau lebih baru), JDK 17. File > Open folder ini, tunggu sync, jalankan `app`.
+2. Tes unit: `./gradlew testDebugUnitTest`
+3. APK rilis bertanda tangan: lihat docs/RELEASE.md.
 
-Lihat docs/ARCHITECTURE.md.
+Arsitektur: docs/ARCHITECTURE.md.

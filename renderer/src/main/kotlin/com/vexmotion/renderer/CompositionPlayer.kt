@@ -12,6 +12,9 @@ import com.vexmotion.animation.Transform
 import com.vexmotion.core.FrameRate
 import com.vexmotion.core.TimeUs
 import com.vexmotion.media.ImageLoader
+import com.vexmotion.text.TextDoc
+import com.vexmotion.vector.MaskDoc
+import com.vexmotion.vector.ShapeDoc
 
 /**
  * Preview komposisi multi-layer. Mesin (thread "vex-engine") menjaga jam komposisi, membuka decoder hanya untuk
@@ -55,6 +58,13 @@ class CompositionPlayer(context: Context) {
     private val bitmaps = HashMap<String, Bitmap>()
     @Volatile private var seekTarget = 0L
     @Volatile private var released = false
+    @Volatile private var latestShapes: Map<String, ShapeDoc>? = null
+    @Volatile private var latestTexts: Map<String, TextDoc>? = null
+    @Volatile private var latestMasks: Map<String, List<MaskDoc>>? = null
+    private var canvasW = 1920
+    private var canvasH = 1080
+    // persegi gambar tiap layer bentuk/teks di ruang lokal: [pusatX, pusatY, lebar, tinggi]; mask dirasterisasi pada persegi ini
+    private val quadRects = HashMap<String, FloatArray>()
 
     init {
         glView.setEGLContextClientVersion(3)
@@ -62,7 +72,13 @@ class CompositionPlayer(context: Context) {
         glView.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
     }
 
-    fun setCanvas(w: Int, h: Int) = renderer.setCanvas(w, h)
+    fun setCanvas(width: Int, height: Int) {
+        renderer.setCanvas(width, height)
+        h.post {
+            canvasW = width; canvasH = height // persegi gambar layer media bergantung pada ukuran kanvas
+            for (l in layers) if (l.masks.isNotEmpty()) rebuildMask(l.id)
+        }
+    }
 
     fun setFrameRate(rate: FrameRate) { h.post { fps = rate } }
 
@@ -75,6 +91,36 @@ class CompositionPlayer(context: Context) {
             layers = layers.map { l -> transforms[l.id]?.let { l.copy(transform = it) } ?: l }
             reconcile(resync = false)
         }
+    }
+
+    /**
+     * Memperbarui isi layer bentuk (path, warna, garis) tanpa membuka ulang apa pun. Dipanggil terus saat pen tool menyeret
+     * titik; permintaan beruntun digabung sehingga rasterisasi hanya mengerjakan yang terbaru.
+     */
+    fun updateShapes(shapes: Map<String, ShapeDoc>) {
+        latestShapes = shapes
+        h.removeCallbacks(shapeRunnable)
+        h.post(shapeRunnable)
+    }
+
+    /**
+     * Memperbarui isi layer teks (kata, font, ukuran, warna, ...) tanpa membuka ulang apa pun. Dipanggil terus saat pengguna
+     * mengetik atau menyeret slider; permintaan beruntun digabung sehingga rasterisasi hanya mengerjakan yang terbaru.
+     */
+    fun updateTexts(texts: Map<String, TextDoc>) {
+        latestTexts = texts
+        h.removeCallbacks(textRunnable)
+        h.post(textRunnable)
+    }
+
+    /**
+     * Memperbarui mask layer (path, mode, feather, ...) tanpa membuka ulang apa pun. Dipanggil terus saat pen tool menyeret
+     * titik mask atau slider digeser; permintaan beruntun digabung sehingga rasterisasi hanya mengerjakan yang terbaru.
+     */
+    fun updateMasks(masks: Map<String, List<MaskDoc>>) {
+        latestMasks = masks
+        h.removeCallbacks(maskRunnable)
+        h.post(maskRunnable)
     }
 
     /** Lompat ke waktu komposisi (menghentikan pemutaran). Permintaan beruntun digabung. */
@@ -144,6 +190,60 @@ class CompositionPlayer(context: Context) {
         report(positionUs, force = true)
     }
 
+    private val shapeRunnable = Runnable {
+        val m = latestShapes ?: return@Runnable
+        latestShapes = null
+        layers = layers.map { l ->
+            val ns = m[l.id]
+            if (l.shape != null && ns != null && ns != l.shape) { rasterize(l.id, ns); l.copy(shape = ns) } else l
+        }
+    }
+
+    private val textRunnable = Runnable {
+        val m = latestTexts ?: return@Runnable
+        latestTexts = null
+        layers = layers.map { l ->
+            val nt = m[l.id]
+            if (l.text != null && nt != null && nt != l.text) { rasterizeText(l.id, nt); l.copy(text = nt) } else l
+        }
+    }
+
+    private val maskRunnable = Runnable {
+        val m = latestMasks ?: return@Runnable
+        latestMasks = null
+        val changed = ArrayList<String>()
+        layers = layers.map { l ->
+            val nm = m[l.id]
+            if (nm != null && nm != l.masks) { changed += l.id; l.copy(masks = nm) } else l
+        }
+        changed.forEach { rebuildMask(it) }
+    }
+
+    private fun rasterize(id: String, s: ShapeDoc) = publishRaster(id, ShapeRasterizer.render(s))
+
+    // layer teks memakai slot yang sama dengan layer bentuk (bitmap + posisi di ruang lokal)
+    private fun rasterizeText(id: String, t: TextDoc) = publishRaster(id, TextRasterizer.render(t))
+
+    private fun publishRaster(id: String, r: ShapeRaster?) {
+        if (r == null) quadRects.remove(id) else quadRects[id] = floatArrayOf(r.offX, r.offY, r.wUnits, r.hUnits)
+        renderer.setShapeRaster(id, r)
+        rebuildMask(id) // ukuran persegi gambar bisa berubah (path/teks diedit), jadi mask ikut dirasterisasi ulang
+    }
+
+    /** Persegi gambar layer di ruang lokal [pusatX, pusatY, lebar, tinggi]: media = aspect-fit di kanvas, bentuk/teks = hasil raster. */
+    private fun quadRect(l: CompLayer): FloatArray? {
+        if (l.isShape || l.isText) return quadRects[l.id]
+        if (l.width <= 0 || l.height <= 0) return null
+        val fit = minOf(canvasW.toFloat() / l.width, canvasH.toFloat() / l.height)
+        return floatArrayOf(0f, 0f, l.width * fit, l.height * fit)
+    }
+
+    private fun rebuildMask(id: String) {
+        val l = layers.firstOrNull { it.id == id } ?: return
+        val q = if (l.masks.any { it.isActive }) quadRect(l) else null
+        renderer.setMaskRaster(id, if (q == null) null else MaskRasterizer.render(l.masks, q[0], q[1], q[2], q[3]))
+    }
+
     private val tick = object : Runnable {
         override fun run() {
             if (!playing) return
@@ -181,6 +281,7 @@ class CompositionPlayer(context: Context) {
         val newIds = newLayers.map { it.id }.toSet()
         for (old in layers) if (old.id !in newIds) {
             renderer.removeSlot(old.id)
+            quadRects.remove(old.id)
             surfaces.remove(old.id); gates.remove(old.id)
             runners.remove(old.id)?.close()
             started.remove(old.id)
@@ -190,10 +291,15 @@ class CompositionPlayer(context: Context) {
         if (newLayers.any { n -> oldById[n.id]?.let { o -> timingChanged(o, n) } == true }) closeRunners()
         layers = newLayers
         for (l in newLayers) if (l.id !in oldById) {
-            renderer.declare(l.id, l.isVideo, l.width, l.height)
-            if (!l.isVideo) loadImage(l)
+            if (l.isShape || l.isText) renderer.declareShape(l.id) else renderer.declare(l.id, l.isVideo, l.width, l.height)
+            if (!l.isVideo && !l.isShape && !l.isText) loadImage(l)
         }
-        bitmaps.keys.retainAll(newLayers.filter { !it.isVideo }.map { it.file.path }.toSet())
+        // bentuk baru, atau bentuk yang isinya berubah (mis. undo/redo, impor ulang), digambar ulang
+        for (l in newLayers) l.shape?.let { sh -> if (oldById[l.id]?.shape != sh) rasterize(l.id, sh) }
+        for (l in newLayers) l.text?.let { tx -> if (oldById[l.id]?.text != tx) rasterizeText(l.id, tx) }
+        // mask baru atau berubah (mis. urungkan/ulangi); layer bentuk/teks yang baru dirasterisasi sudah ikut membangun mask-nya
+        for (l in newLayers) { val o = oldById[l.id]; if (if (o == null) l.masks.isNotEmpty() else o.masks != l.masks) rebuildMask(l.id) }
+        bitmaps.keys.retainAll(newLayers.filter { !it.isVideo && !it.isShape && !it.isText }.mapNotNull { it.file?.path }.toSet())
         positionUs = clampPos(positionUs)
         lastDraw = emptyList()
         reconcile(resync = true)
@@ -201,8 +307,9 @@ class CompositionPlayer(context: Context) {
     }
 
     private fun loadImage(l: CompLayer) {
-        val bmp = bitmaps[l.file.path] ?: ImageLoader.load(l.file, 2560)?.also { bitmaps[l.file.path] = it }
-        if (bmp == null) fail("Gambar \"${l.file.name}\" tidak bisa dibuka.") else renderer.setBitmap(l.id, bmp)
+        val f = l.file ?: return
+        val bmp = bitmaps[f.path] ?: ImageLoader.load(f, 2560)?.also { bitmaps[f.path] = it }
+        if (bmp == null) fail("Gambar \"${f.name}\" tidak bisa dibuka.") else renderer.setBitmap(l.id, bmp)
     }
 
     /**
