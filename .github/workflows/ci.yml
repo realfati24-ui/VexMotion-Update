@@ -11,4 +11,19 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
       - name: Lint, unit tests, assemble
-        run: ./gradlew lintDebug testDebugUnitTest assembleDebug
+        run: ./gradlew lintDebug testDebugUnitTest assembleDebug --stacktrace
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            **/build/reports/lint-results-debug.html
+            **/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vexmotion-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
