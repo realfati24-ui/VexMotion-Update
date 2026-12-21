@@ -31,7 +31,8 @@ object TimelineOps {
     fun move(layers: List<LayerDoc>, id: String, newStartUs: Long): List<LayerDoc> =
         update(layers, id) {
             val s = newStartUs.coerceAtLeast(0)
-            it.copy(startUs = s, transform = it.transform.shifted(s - it.startUs)) // keyframe ikut bergeser
+            val d = s - it.startUs
+            it.copy(startUs = s, transform = it.transform.shifted(d), effects = it.effects.map { e -> e.shifted(d) }) // keyframe ikut bergeser
         }
 
     fun trimStart(layers: List<LayerDoc>, id: String, newStartUs: Long, mediaDurationUs: Long): List<LayerDoc> =

@@ -18,6 +18,9 @@ import com.vexmotion.project.MediaRef
 import com.vexmotion.project.ProjectDoc
 import com.vexmotion.project.ProjectRepository
 import com.vexmotion.timeline.History
+import com.vexmotion.effects.EffectDoc
+import com.vexmotion.effects.EffectRegistry
+import com.vexmotion.timeline.EffectOps
 import com.vexmotion.timeline.MaskOps
 import com.vexmotion.vector.MaskDoc
 import com.vexmotion.timeline.ShapeOps
@@ -167,6 +170,15 @@ class EditorViewModel @Inject constructor(
         val frame = localFrame(l, s.media.firstOrNull { it.id == l.mediaId }, s.canvasW, s.canvasH)
             ?: floatArrayOf(0f, 0f, s.canvasW * 0.25f, s.canvasH * 0.25f)
         commit(MaskOps.add(layers(), id, MaskOps.create(UUID.randomUUID().toString(), kind, frame, l.masks.size)))
+    }
+
+    /** Menambah efek bertipe [type] (id di EffectRegistry) ke layer terpilih dengan nilai bawaan. */
+    fun addEffect(type: String) {
+        val id = selectedId() ?: return report("Pilih layer dulu.")
+        val l = layers().firstOrNull { it.id == id } ?: return
+        if (!EffectOps.canAdd(l)) return report("Satu layer maksimal ${EffectDoc.MAX_EFFECTS} efek.")
+        val fx = EffectRegistry.create(type, UUID.randomUUID().toString()) ?: return
+        commit(EffectOps.add(layers(), id, fx))
     }
 
     /** Menerapkan satu operasi sekali jadi (satu entri riwayat), mis. ketukan pen tool atau pilihan warna. */

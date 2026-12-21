@@ -7,7 +7,8 @@ Aturan dependensi (modul bawah tidak boleh mengimpor modul di atasnya; dipaksa l
     timeline -> animation, project, core
     renderer -> effects, animation, media, core
     export -> renderer, audio, media, core
-    effects, animation, media, audio -> core
+    animation, media, audio -> core
+    effects -> animation (api), core
     vector, text -> (tidak bergantung modul lain)
     project -> core, animation (api), vector (api), text (api)
     timeline, renderer, editor -> juga bergantung pada text
@@ -86,3 +87,22 @@ Keputusan: minSdk 26, target 35, GLES 3.0, MediaCodec/MediaMuxer (tanpa FFmpeg d
 - UI: `MaskPanel`; garis tepi mask digambar `PreviewOverlay`.
 - Belum ada: keyframe pada mask, track matte (layer sebagai mask), mask per-frame dari video.
 
+## Engine efek (Tahap 11)
+- Modul `effects` (tanpa pemanggilan GL; bergantung pada `animation` untuk `AnimatedFloat`): `EffectDoc` (id instans, `type`, `enabled`, `params: Map<String, AnimatedFloat>`, `colors`), `EffectDef` (parameter + lintasan shader + `padding` + `usesTime`), `EffectRegistry`/`EffectCatalog` (daftar efek), `EffectShaders` (membuat sumber fragmen: header baku + deklarasi `u_<id>` tiap parameter + isi lintasan), `EffectRuntime` (mengevaluasi efek pada satu waktu menjadi `EffectRun`: keyframe diinterpolasi, nilai dipotong ke rentangnya, padding dihitung), `PassPlanner` (jadwal ping-pong dua buffer).
+- Header shader efek menyediakan `uTex` (premultiplied), `vTex`, `uSize`, `uTexel`, `uPxPerUnit` (piksel tekstur per satuan kanvas, agar parameter dalam satuan kanvas), `uTime`, `uPass`, `unpremul`/`premul`/`luma`. Menambah efek = menambah `EffectDef` di `EffectCatalog`; tidak ada perubahan di renderer atau UI (panel dibuat dari daftar parameter).
+- `LayerDoc.effects` (maks 8, id unik per layer, divalidasi `DocValidator`), formatVersion 8. `EffectOps` murni dan idempoten terhadap daftar dasar gestur; nilai dipotong ke rentang definisi; `TimelineOps.move` menggeser keyframe efek.
+- Render (`PreviewRenderer.drawWithFx`): sumber layer (dengan mask) digambar ke tekstur kerja 0 berukuran persegi gambar + 2x padding; tiap lintasan membaca satu tekstur dan menulis ke yang lain; hasil akhir digambar ke layar lewat transform layer seperti layer biasa (opasitas dikenakan di tahap ini). Tekstur kerja berorientasi ruang lokal (baris pertama = tepi atas persegi) sehingga tidak bergantung pada orientasi tekstur sumber. Scissor kanvas dimatikan selama render ke FBO. Pool dua target per ukuran (maks 6 ukuran), dibuat ulang bila konteks GL hilang. Program efek dikompilasi saat pertama dipakai; kegagalan kompilasi atau FBO menonaktifkan efek itu dengan pesan, layer tetap tampil.
+- Evaluasi keyframe efek terjadi di `CompositionPlayer.reconcile` (per frame, sama dengan transform); `updateEffects` hanya mengganti daftar efek, tanpa rasterisasi.
+- UI: `EffectsPanel` (slider per parameter, berlian keyframe, siklus interpolasi, `ColorControl` untuk warna).
+- Belum ada: grafik kurva Bezier untuk parameter efek (hanya jenis interpolasi baku), efek pada beberapa layer sekaligus (adjustment layer), render pada resolusi keluaran (Tahap 14).
+
+## Efek unggulan (Tahap 12)
+- Katalog dipecah per kategori: `CatalogBlur` (Gaussian, gerak, zoom), `CatalogColor` (Level, Tint), `CatalogLight` (Glow, Bayangan, Vinyet), `CatalogKeying` (Chroma Key, Luma Key), `CatalogStyle` (Pertajam, Mosaik, Grain, Aberasi, Gelombang); `EffectCatalog` menggabungkannya bersama empat efek Tahap 11 dan menentukan urutan kategori. `EffectRegistry.categories`/`inCategory` dipakai panel. Id efek yang sudah dirilis tidak boleh diubah (tersimpan di file proyek); menambah efek tetap hanya menambah `EffectDef`.
+- `ShaderLib` menyimpan potongan GLSL bersama: `gaussBlur` dan `gaussAlpha`. Blur Gaussian penuh (sigma = radius/3, jadi radius = jangkauan penuh dan `padding` = radius) dikerjakan 4 lintasan: mendatar, tegak, mendatar, tegak; tiap lintasan 17 titik dengan sigma tahap = sigma/akar(2) (variansnya menjumlah ke sigma^2). Pelajaran terukur: titik berjarak > 1 px meninggalkan riak berundak pada tepi tajam (satu tahap 25 titik menyimpang ~4% dari Gaussian ideal), dan tahap kedua dengan jarak titik yang SAMA tidak meredamnya (sisir yang sama meloloskan riak); jarak harus berbeda. Tahap 1 = 0,375 x sigma, tahap 2 = 0,48 x sigma (`ShaderLib.SPACING_1/2`, hasil pencarian numerik) memberi galat <= 0,9% pada radius 12-100 px. Header shader kini juga punya `rand(vec2)` (hash tanpa `sin`, aman di presisi mediump).
+- `EffectDef.needsOriginal`: shader mendapat `uOrig` (isi layer sebelum efek itu). `PassPlanner.plan(passCounts, needsOrig)` memakai sampai 3 buffer: untuk efek seperti itu buffer masukan dipertahankan (`PassStep.orig`) dan lintasannya bergantian di dua buffer lain; tanpa efek seperti itu perilakunya identik dengan Tahap 11 (dua buffer). `buffersNeeded` memberi tahu renderer berapa target yang harus ada; buffer ketiga dibuat saat pertama dibutuhkan (`PreviewRenderer.targetsFor`) dan `uOrig` diikat ke texture unit 1.
+- Glow = ambil bagian terang + empat lintasan blur, lalu screen ke `uOrig` (`a + g - a*g` pada warna premultiplied, jadi tidak pernah melebihi 1). Bayangan = alfa digeser (hanya di lintasan pertama) + empat lintasan blur alfa, lalu gambar asli di atas bayangan (source-over). Keduanya 5 lintasan. Keduanya menambah padding sebesar jangkauannya.
+- `ParamDef.options`: parameter pilihan (nilai bulat 0 until options.size, dibulatkan di `clamp` sehingga tetap bulat walau diinterpolasi antar keyframe). Panel menampilkannya sebagai nama pilihan dengan slider diskret.
+- Chroma Key bekerja di CbCr (BT.601): jarak ke warna kunci, `smoothstep` antara kemiripan dan kemiripan + kehalusan; spill = menurunkan saturasi piksel yang masih dekat warna kunci.
+- Validasi: tes `dumpShadersForExternalValidation` menulis semua shader (diawali `#version 100`) ke `effects/build/shaders`; `scripts/validate-shaders.sh` (langkah CI) menjalankannya lewat `glslangValidator`. Penambahan efek baru otomatis ikut diperiksa.
+
+- Uji perilaku: `scripts/gl-effect-tests` menjalankan shader hasil dump pada GL perangkat lunak (Mesa llvmpipe, lewat `moderngl`) dengan jadwal buffer yang sama seperti renderer, lalu memeriksa piksel keluarannya (47 pemeriksaan: energi blur, arah, kunci warna, glow tidak melebihi 1, bayangan ke arah yang benar, identitas pada parameter 0, rantai efek campuran). Ini bukan pengganti uji di HP (GPU Mali/Adreno/PowerVR bisa berbeda dalam presisi dan kecepatan), tetapi menangkap kesalahan logika shader sebelum APK dibangun.

@@ -97,3 +97,25 @@ class VexCodecMaskTest {
         assertEquals(emptyList<com.vexmotion.vector.MaskDoc>(), VexCodec.decode(text).layers.single().masks)
     }
 }
+
+class VexCodecEffectTest {
+    @Test fun effectsSurviveRoundTrip() {
+        val blur = com.vexmotion.animation.AnimatedFloat(5f, listOf(
+            com.vexmotion.animation.Keyframe(1_000_000, 0f, com.vexmotion.animation.Interp.LINEAR),
+            com.vexmotion.animation.Keyframe(2_000_000, 30f, com.vexmotion.animation.Interp.EASE_OUT),
+        ))
+        val fx = listOf(
+            com.vexmotion.effects.EffectDoc("fx-1", "box_blur", params = mapOf("radius" to blur)),
+            com.vexmotion.effects.EffectDoc("fx-2", "invert", enabled = false, colors = mapOf("warna" to 0xFF336699.toInt())),
+        )
+        val doc = testDoc().copy(layers = listOf(LayerDoc("t-1", name = "Halo", startUs = 0, durationUs = 1_000_000, text = com.vexmotion.text.TextDoc(text = "Halo"), effects = fx)))
+        assertEquals(doc, VexCodec.decode(VexCodec.encode(doc)))
+    }
+
+    @Test fun versionSevenLayerWithoutEffectsFieldStillLoads() {
+        val old = testDoc().copy(formatVersion = 7, layers = listOf(LayerDoc("t-1", name = "Halo", startUs = 0, durationUs = 1_000_000, text = com.vexmotion.text.TextDoc(text = "Halo"))))
+        val text = VexCodec.encode(old).replace(Regex(",?\\s*\"effects\": \\[\\s*\\]"), "")
+        assertTrue(!text.contains("\"effects\""))
+        assertEquals(emptyList<com.vexmotion.effects.EffectDoc>(), VexCodec.decode(text).layers.single().effects)
+    }
+}

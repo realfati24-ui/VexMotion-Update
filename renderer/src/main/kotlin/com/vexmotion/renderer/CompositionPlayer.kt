@@ -10,6 +10,8 @@ import android.view.Surface
 import android.view.View
 import com.vexmotion.animation.Transform
 import com.vexmotion.core.FrameRate
+import com.vexmotion.effects.EffectDoc
+import com.vexmotion.effects.EffectRuntime
 import com.vexmotion.core.TimeUs
 import com.vexmotion.media.ImageLoader
 import com.vexmotion.text.TextDoc
@@ -35,7 +37,10 @@ class CompositionPlayer(context: Context) {
     private val thread = HandlerThread("vex-engine").also { it.start() }
     private val h = Handler(thread.looper)
     private val glView = GLSurfaceView(context)
-    private val renderer = PreviewRenderer(glView, main) { id, surface, gate ->
+    private val renderer = PreviewRenderer(
+        glView, main,
+        onError = { msg -> main.post { if (!released) listener?.onError(msg) } },
+    ) { id, surface, gate ->
         h.post { surfaces[id] = surface; gates[id] = gate; reconcile(resync = false) }
     }
 
@@ -89,6 +94,17 @@ class CompositionPlayer(context: Context) {
     fun updateTransforms(transforms: Map<String, Transform>) {
         h.post {
             layers = layers.map { l -> transforms[l.id]?.let { l.copy(transform = it) } ?: l }
+            reconcile(resync = false)
+        }
+    }
+
+    /**
+     * Memperbarui efek layer (parameter, keyframe, urutan, aktif/mati) tanpa menghentikan pemutaran. Efek hanya dievaluasi per
+     * frame di [reconcile]; tidak ada rasterisasi, jadi aman dipanggil terus saat slider digeser.
+     */
+    fun updateEffects(effects: Map<String, List<EffectDoc>>) {
+        h.post {
+            layers = layers.map { l -> effects[l.id]?.let { l.copy(effects = it) } ?: l }
             reconcile(resync = false)
         }
     }
@@ -356,7 +372,7 @@ class CompositionPlayer(context: Context) {
                 r.play(baseNs + (l.startUs - basePos) * 1000, l.inUs)
             }
         }
-        val draw = visible.filter { !it.isVideo || it.id in runners }.map { DrawItem(it.id, it.transform.at(t)) }
+        val draw = visible.filter { !it.isVideo || it.id in runners }.map { DrawItem(it.id, it.transform.at(t), EffectRuntime.evaluateAll(it.effects, t, it.startUs)) }
         if (draw != lastDraw) {
             lastDraw = draw
             renderer.setDrawList(draw)

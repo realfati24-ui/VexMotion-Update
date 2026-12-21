@@ -1,5 +1,5 @@
 name: Release
-# Jalan saat tag versi didorong, mis.: git tag v0.10.0-beta && git push origin v0.10.0-beta
+# Jalan saat tag versi didorong, mis.: git tag v0.11.0-beta && git push origin v0.11.0-beta
 on:
   push:
     tags: ['v*']

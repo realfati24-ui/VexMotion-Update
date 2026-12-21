@@ -11,7 +11,7 @@ Lalu salin `keystore.properties.example` menjadi `keystore.properties` dan isi k
     ./gradlew assembleRelease        # APK: app/build/outputs/apk/release/app-release.apk
     ./gradlew bundleRelease          # AAB untuk Google Play: app/build/outputs/bundle/release/
 Tanpa keystore, `assembleRelease` tetap jalan tetapi menghasilkan `app-release-unsigned.apk` yang tidak bisa dipasang.
-Versi diatur di `gradle.properties` (`vex.versionCode`, `vex.versionName`) atau lewat `-Pvex.versionCode=11 -Pvex.versionName=0.10.0`.
+Versi diatur di `gradle.properties` (`vex.versionCode`, `vex.versionName`) atau lewat `-Pvex.versionCode=13 -Pvex.versionName=0.12.0`.
 Simpan `app/build/outputs/mapping/release/mapping.txt` tiap rilis agar jejak crash bisa dibaca.
 
 ## 3. Periksa dan pasang
@@ -22,7 +22,7 @@ Build debug memakai ID `com.vexmotion.app.debug`, jadi bisa terpasang berdamping
 ## 4. Tanpa Android Studio: GitHub Actions
 - Setiap push menjalankan lint, tes, dan membangun APK debug yang bisa diunduh dari tab Actions (artefak `vexmotion-debug-apk`).
 - Rilis bertanda tangan: tambahkan secret `VEX_KEYSTORE_BASE64` (hasil `base64 -w0 vexmotion-release.jks`), `VEX_KEYSTORE_PASSWORD`,
-  `VEX_KEY_ALIAS`, `VEX_KEY_PASSWORD`, lalu dorong tag: `git tag v0.10.0-beta && git push origin v0.10.0-beta`.
+  `VEX_KEY_ALIAS`, `VEX_KEY_PASSWORD`, lalu dorong tag: `git tag v0.12.0-beta && git push origin v0.12.0-beta`.
 
 ## 5. Daftar uji manual sebelum membagikan APK
 Belum ada pengujian di perangkat nyata untuk bagian-bagian di bawah ini. Uji di minimal dua HP (satu lama, satu baru):

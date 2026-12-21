@@ -126,14 +126,14 @@ fun EditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel()) {
             val tx = l.text
             if (tx != null) {
                 // layer teks: tanpa file; ukuran ditentukan hasil tata letak teksnya
-                CompLayer(l.id, null, false, l.startUs, 0, l.durationUs, 1, 1, fps, l.transform, text = tx, masks = l.masks)
+                CompLayer(l.id, null, false, l.startUs, 0, l.durationUs, 1, 1, fps, l.transform, text = tx, masks = l.masks, effects = l.effects)
             } else if (sh != null) {
                 // layer bentuk: tanpa file; ukuran ditentukan bentuknya sendiri
-                CompLayer(l.id, null, false, l.startUs, 0, l.durationUs, 1, 1, fps, l.transform, sh, masks = l.masks)
+                CompLayer(l.id, null, false, l.startUs, 0, l.durationUs, 1, 1, fps, l.transform, sh, masks = l.masks, effects = l.effects)
             } else {
                 byId[l.mediaId]?.let { m ->
                     CompLayer(l.id, vm.mediaFile(m), m.kind == MediaRef.VIDEO, l.startUs, l.inUs, l.durationUs,
-                        m.width, m.height, FrameRate(m.fpsNum, m.fpsDen), l.transform, masks = l.masks)
+                        m.width, m.height, FrameRate(m.fpsNum, m.fpsDen), l.transform, masks = l.masks, effects = l.effects)
                 }
             }
         })
@@ -148,6 +148,8 @@ fun EditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel()) {
         player.updateTexts(ui.layers.mapNotNull { l -> l.text?.let { l.id to it } }.toMap())
         // mask yang sedang digambar atau diatur (pen tool, slider) langsung tampil
         player.updateMasks(ui.layers.associate { it.id to it.masks })
+        // parameter efek yang sedang digeser atau dianimasikan langsung tampil
+        player.updateEffects(ui.layers.associate { it.id to it.effects })
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -301,6 +303,14 @@ fun EditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel()) {
                     }
                 },
                 onEditStart = vm::dragStart, onEdit = vm::dragMove, onEditEnd = vm::dragEnd, onApply = vm::applyEdit,
+            )
+
+            // ---- efek ----
+            EffectsPanel(
+                layer = selLayer, timeUs = snappedT, tolUs = vm.tolerance(),
+                onAddEffect = vm::addEffect,
+                onEditStart = vm::dragStart, onEdit = vm::dragMove, onEditEnd = vm::dragEnd, onApply = vm::applyEdit,
+                onJump = { us -> positionUs = us; player.seek(us) },
             )
 
             // ---- timeline ----

@@ -2,6 +2,7 @@ package com.vexmotion.project
 
 import com.vexmotion.animation.Transform
 import com.vexmotion.core.FrameRate
+import com.vexmotion.effects.EffectDoc
 import com.vexmotion.text.TextDoc
 import com.vexmotion.vector.MaskDoc
 import com.vexmotion.vector.ShapeDoc
@@ -43,6 +44,7 @@ data class MediaRef(
  * Layer bentuk (Tahap 8): [shape] terisi dan [mediaId] kosong; tidak punya media sumber, jadi [inUs] selalu 0 dan durasinya bebas.
  * Layer teks (Tahap 9): [text] terisi, aturan yang sama dengan layer bentuk. [shape] dan [text] tidak boleh terisi bersamaan.
  * Mask (Tahap 10): [masks] berlaku untuk semua jenis layer (media, bentuk, teks), digabung berurutan dari atas ke bawah daftar.
+ * Efek (Tahap 11): [effects] berlaku untuk semua jenis layer, diterapkan berurutan setelah mask dan sebelum transform.
  * Urutan di ProjectDoc.layers: indeks 0 = paling belakang, terakhir = paling depan.
  */
 @Serializable
@@ -57,6 +59,7 @@ data class LayerDoc(
     val shape: ShapeDoc? = null,
     val text: TextDoc? = null,
     val masks: List<MaskDoc> = emptyList(),
+    val effects: List<EffectDoc> = emptyList(),
 ) {
     val endUs: Long get() = startUs + durationUs
     val isShape: Boolean get() = shape != null
@@ -84,7 +87,7 @@ data class ProjectDoc(
 ) {
     companion object {
         const val FORMAT = "vexmotion"
-        const val CURRENT_VERSION = 7
+        const val CURRENT_VERSION = 8
     }
 }
 

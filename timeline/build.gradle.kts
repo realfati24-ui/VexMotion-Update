@@ -9,6 +9,7 @@ dependencies {
     implementation(project(":animation"))
     implementation(project(":vector"))
     implementation(project(":text"))
+    implementation(project(":effects"))
     implementation(project(":project"))
     implementation(project(":core"))
 

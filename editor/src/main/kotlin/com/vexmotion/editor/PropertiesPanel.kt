@@ -44,7 +44,7 @@ private data class PropSpec(
     val factor: Float = 1f, val unit: String = "", val decimals: Int = 0,
 )
 
-private fun interpLabel(i: Interp) = when (i) {
+internal fun interpLabel(i: Interp) = when (i) {
     Interp.HOLD -> "Hold"
     Interp.LINEAR -> "Linear"
     Interp.EASE_IN -> "Ease In"
@@ -185,7 +185,7 @@ private fun PropRow(
 }
 
 @Composable
-private fun Tap(label: String, enabled: Boolean, description: String, onClick: () -> Unit) {
+internal fun Tap(label: String, enabled: Boolean, description: String, onClick: () -> Unit) {
     Box(
         Modifier.size(36.dp).alpha(if (enabled) 1f else 0.3f).semantics { contentDescription = description }
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
@@ -195,7 +195,7 @@ private fun Tap(label: String, enabled: Boolean, description: String, onClick: (
 
 /** Tombol keyframe: terisi = ada keyframe di playhead; garis merah = properti beranimasi; garis abu = statis. */
 @Composable
-private fun Diamond(hasKey: Boolean, animated: Boolean, onClick: () -> Unit) {
+internal fun Diamond(hasKey: Boolean, animated: Boolean, onClick: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Box(

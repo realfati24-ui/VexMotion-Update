@@ -1,5 +1,6 @@
 package com.vexmotion.project
 
+import com.vexmotion.effects.EffectDoc
 import com.vexmotion.vector.MaskDoc
 
 /** Pemeriksaan isi dokumen proyek setelah dibaca dari berkas. Murni (tanpa serialisasi) agar mudah diuji. */
@@ -31,7 +32,8 @@ internal object DocValidator {
                 text != null -> text.isValid() && l.mediaId.isEmpty() && l.inUs == 0L
                 else -> l.mediaId in mediaIds
             }
-            isSafeId(l.id) && sourceOk && MaskDoc.listIsValid(l.masks) && l.masks.all { isSafeId(it.id) } && l.startUs >= 0 && l.inUs >= 0 && l.durationUs > 0 && l.transform.isValid()
+            isSafeId(l.id) && sourceOk && MaskDoc.listIsValid(l.masks) && l.masks.all { isSafeId(it.id) } &&
+            EffectDoc.listIsValid(l.effects) && l.startUs >= 0 && l.inUs >= 0 && l.durationUs > 0 && l.transform.isValid()
         }
         if (!layersOk) throw InvalidVexFile("Daftar layer di berkas ini tidak valid.")
     }

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.12.0-beta
+- 15 efek baru, jadi total 19, dikelompokkan dalam 5 kategori di panel Efek (pilih kategori dulu, lalu efeknya):
+  - Blur: Gaussian Blur (radius mendatar dan tegak terpisah, sampai 100 px), Blur gerak (sudut dan panjang), Blur zoom (jumlah dan titik pusat); Blur cepat dari Tahap 11 tetap ada.
+  - Warna: Level (titik hitam, titik putih, gamma), Tint dan hitam-putih (peta kecerahan ke dua warna).
+  - Cahaya: Glow (ambang terang, radius, intensitas, warna), Bayangan (geser, blur, opasitas, warna), Vinyet.
+  - Keying: Chroma Key (warna kunci, kemiripan, kehalusan tepi, pengurangan spill; dihitung di ruang warna CbCr sehingga bayangan pada layar hijau ikut terhapus) dan Luma Key (hapus bagian gelap atau terang).
+  - Stilisasi: Pertajam, Mosaik, Grain film (berganti 24 kali per detik), Aberasi kromatik, Gelombang (bergerak menurut waktu).
+- Semua parameter bisa dianimasikan dengan keyframe seperti di Tahap 11. Parameter pilihan (mis. "Hapus bagian: Gelap/Terang") tampil sebagai nama pilihan dengan slider berposisi diskret.
+- Engine: efek yang butuh gambar aslinya (Glow, Bayangan) memakai buffer ketiga supaya masukannya tidak tertimpa lintasan sendiri; buffer ketiga hanya dibuat bila ada efek seperti itu, jadi layer tanpa efek jenis ini tidak memakai memori tambahan.
+- Format proyek tetap v8: proyek dari 0.11 terbaca tanpa perubahan. Proyek yang memakai efek baru dibuka di 0.11 tanpa efek tersebut (dilewati, data tidak hilang).
+- Pengujian: 42 tes unit efek (katalog, evaluasi keyframe, penjadwal buffer) dan semua shader divalidasi sebagai GLSL ES 1.00 (`scripts/validate-shaders.sh`, dijalankan CI). Perilaku tiap efek juga diperiksa dengan menjalankan shadernya pada GL perangkat lunak (Mesa llvmpipe) pada gambar uji. **Belum diuji di HP**: kecepatan dan tampilan di GPU Mali/Adreno/PowerVR yang sebenarnya perlu kamu konfirmasi.
+- Batasan: Gaussian Blur (juga dipakai Glow dan Bayangan) dikerjakan 2 tahap x 17 titik per sumbu; pada tepi yang sangat tajam ia menyimpang sekitar 1% dari Gaussian ideal (terukur ≤0,9% pada radius 12-100 px), jauh di bawah batas terlihat pada gambar nyata. Efek ditumpuk di tekstur kerja seukuran preview (maks 2048 px), jadi Blur, Glow, dan Bayangan pada layer yang diperbesar jauh tampak lembut; ekspor (Tahap 14) merender pada resolusi keluaran. Chroma Key belum punya pipet warna: warna kunci dipilih dari warna cepat atau slider rona/saturasi/kecerahan. Gaussian Blur memakai 4 lintasan, Glow dan Bayangan 5 lintasan plus satu buffer tambahan, jadi jauh lebih berat daripada efek warna; beberapa efek berat pada layer 4K bisa menurunkan kelancaran preview. Menumpuk banyak padding (Glow + Bayangan + blur) dibatasi 400 px total.
+
+## 0.11.0-beta
+- Engine efek: tiap layer (video, gambar, bentuk, teks) punya daftar efek, sampai 8, diterapkan berurutan dari atas ke bawah. Urutan render: sumber, mask, efek, lalu transform dan opasitas.
+- Parameter efek bisa dianimasikan dengan keyframe di playhead (tombol berlian, sebelumnya/berikutnya, jenis interpolasi), sama seperti properti transform. Warna efek statis.
+- Panel Efek: tambah, urutan naik/turun, aktif/mati, reset, hapus. Memindahkan layer di timeline ikut menggeser keyframe efeknya.
+- Efek bawaan untuk menguji engine: Kecerahan dan kontras, Rona dan saturasi, Negatif, dan Blur cepat (dua lintasan dengan ruang tambahan di sekeliling layer). Efek unggulan (Gaussian Blur, Glow, Chroma Key, dan lainnya) menyusul di Tahap 12.
+- Efek yang melebar keluar tepi layer (blur) tidak terpotong: layer dirender ke tekstur kerja dengan ruang tambahan sesuai kebutuhan efek.
+- Format proyek v8. Proyek v1-v7 tetap terbaca; v8 tidak bisa dibuka aplikasi versi lama. Efek bertipe tidak dikenal (dari versi baru) disimpan apa adanya dan dilewati saat render.
+- Efek yang gagal dikompilasi di perangkat tertentu dilewati dengan pesan; layer tetap tampil tanpa efek itu.
+- Batasan: tekstur kerja efek mengikuti ukuran preview (maks 2048 px), jadi layer yang diperbesar jauh dengan efek tampak lembut di preview; ekspor (Tahap 14) merender pada resolusi keluaran. Blur cepat kasar pada radius besar.
+
 ## 0.10.0-beta
 - Mask untuk semua jenis layer (video, gambar, bentuk, teks): persegi, elips, atau path gambar tangan dengan pen tool. Sampai 8 mask per layer, diproses berurutan dari atas ke bawah.
 - Mode: Tambah, Kurangi, Irisan. Opsi per mask: balik area, feather (tepi lembut), opasitas, perluasan (positif/negatif), aktif/mati, urutan, duplikat, hapus.

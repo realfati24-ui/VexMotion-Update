@@ -14,6 +14,7 @@ dependencies {
     api(project(":animation"))
     api(project(":vector"))
     api(project(":text"))
+    api(project(":effects"))
     implementation(libs.serialization.json)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

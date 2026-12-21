@@ -1,5 +1,6 @@
 package com.vexmotion.project
 
+import com.vexmotion.effects.EffectDoc
 import com.vexmotion.text.TextDoc
 import com.vexmotion.vector.MaskDoc
 import com.vexmotion.vector.MaskMode
@@ -45,10 +46,11 @@ class DocValidatorTest {
         assertTrue(fails(testDoc().copy(layers = listOf(shapeLayer(shape = tooMany)))))
     }
 
-    @Test fun versionSevenIsCurrentAndNewerIsRejected() {
-        assertEquals(7, ProjectDoc.CURRENT_VERSION)
-        assertTrue(fails(testDoc().copy(formatVersion = 8)))
-        DocValidator.check(testDoc().copy(formatVersion = 6)) // berkas lama tetap diterima
+    @Test fun versionEightIsCurrentAndNewerIsRejected() {
+        assertEquals(8, ProjectDoc.CURRENT_VERSION)
+        assertTrue(fails(testDoc().copy(formatVersion = 9)))
+        DocValidator.check(testDoc().copy(formatVersion = 7)) // berkas lama tetap diterima
+        DocValidator.check(testDoc().copy(formatVersion = 6))
         DocValidator.check(testDoc().copy(formatVersion = 5))
         DocValidator.check(testDoc().copy(formatVersion = 4))
     }
@@ -100,5 +102,20 @@ class DocValidatorTest {
         assertTrue(fails(testDoc().copy(layers = listOf(textLayer().copy(masks = listOf(m("../x")))))))
         assertTrue(fails(testDoc().copy(layers = listOf(textLayer().copy(masks = listOf(m("a"), m("a")))))))
         assertTrue(fails(testDoc().copy(layers = listOf(textLayer().copy(masks = List(MaskDoc.MAX_MASKS + 1) { m("m$it") })))))
+    }
+
+    @Test fun effectsAreValidOnEveryLayerKind() {
+        val media = MediaRef("m-1", "Klip", MediaRef.VIDEO, "a.mp4", 1_000_000, 1920, 1080)
+        val fx = listOf(EffectDoc("fx-1", "box_blur"), EffectDoc("fx-2", "efek_masa_depan"))
+        val video = LayerDoc("l-1", "m-1", "Klip", 0, 0, 1_000_000, effects = fx)
+        DocValidator.check(testDoc().copy(media = listOf(media), layers = listOf(video, textLayer().copy(effects = fx), shapeLayer().copy(effects = fx))))
+    }
+
+    @Test fun rejectsBadEffects() {
+        assertTrue(fails(testDoc().copy(layers = listOf(textLayer().copy(effects = listOf(EffectDoc("../x", "invert")))))))
+        assertTrue(fails(testDoc().copy(layers = listOf(textLayer().copy(effects = listOf(EffectDoc("a", "invert"), EffectDoc("a", "invert")))))))
+        assertTrue(fails(testDoc().copy(layers = listOf(textLayer().copy(effects = List(EffectDoc.MAX_EFFECTS + 1) { EffectDoc("f$it", "invert") })))))
+        val nan = com.vexmotion.animation.AnimatedFloat(Float.NaN)
+        assertTrue(fails(testDoc().copy(layers = listOf(textLayer().copy(effects = listOf(EffectDoc("a", "box_blur", params = mapOf("radius" to nan))))))))
     }
 }
